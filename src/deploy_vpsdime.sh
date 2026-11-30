@@ -29,6 +29,11 @@ git checkout master
 git reset --hard origin/master
 mysql -u pagbank_m2 -ppagbank_m2_pass -D pagbank_m2 < ../pagseguro_exemplo_m2.sql
 mysql -u pagbank_m2 -ppagbank_m2_pass -D pagbank_m2 -e  "UPDATE core_config_data set value='localhost' where path = 'catalog/search/opensearch_server_hostname';"
+# The dump ships sales_invoice up to 000000009 and sales_order up to 000000048, but the sequence_* counters
+# are behind them. Without this, the first paid order / new order fails with
+# "Duplicate entry '0000000XX-1' for key 'SALES_INVOICE_INCREMENT_ID_STORE_ID'" (unique constraint violation).
+# Bump the counters past the highest increment_id stored in the dump (invoice: 9 -> 10, order: 48 -> 49).
+mysql -u pagbank_m2 -ppagbank_m2_pass -D pagbank_m2 -e "ALTER TABLE sequence_invoice_1 AUTO_INCREMENT = 10; ALTER TABLE sequence_order_1 AUTO_INCREMENT = 49;"
 # Clear cache before config:set so old base URLs from dump are not used
 redis-cli flushall
 bin/magento cache:flush 2>/dev/null || true
@@ -76,6 +81,10 @@ bin/magento config:set payment/ricardomartins_pagbank_pix/active 1
 bin/magento config:set payment/ricardomartins_pagbank_cc/sort_order 10
 bin/magento config:set payment/ricardomartins_pagbank_boleto/sort_order 20
 bin/magento config:set payment/ricardomartins_pagbank_pix/sort_order 30
+# Demo storefront: drop the PagBank brand from the method titles (module defaults still say "PagBank …").
+bin/magento config:set payment/ricardomartins_pagbank_cc/title "Cartão de Crédito"
+bin/magento config:set payment/ricardomartins_pagbank_boleto/title "Boleto"
+bin/magento config:set payment/ricardomartins_pagbank_pix/title "PIX"
 
 redis-cli flushall
 bin/magento indexer:set-mode schedule
