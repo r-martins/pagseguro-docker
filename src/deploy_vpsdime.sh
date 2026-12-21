@@ -27,6 +27,12 @@ bin/magento maintenance:enable
 git fetch origin
 git checkout master
 git reset --hard origin/master
+# Reload this script after reset so composer/patch steps from the latest commit always run
+# (a long-lived bash process would otherwise keep an older on-disk deploy script in memory).
+if [ "${DEPLOY_POST_RESET:-}" != 1 ]; then
+	export DEPLOY_POST_RESET=1
+	exec /bin/bash "$0" "$@"
+fi
 mysql -u pagbank_m2 -ppagbank_m2_pass -D pagbank_m2 < ../pagseguro_exemplo_m2.sql
 mysql -u pagbank_m2 -ppagbank_m2_pass -D pagbank_m2 -e  "UPDATE core_config_data set value='localhost' where path = 'catalog/search/opensearch_server_hostname';"
 # The dump ships sales_invoice up to 000000009 and sales_order up to 000000048, but the sequence_* counters
