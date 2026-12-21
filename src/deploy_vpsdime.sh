@@ -44,6 +44,18 @@ bin/magento cache:flush 2>/dev/null || true
 rm -rf vendor
 /usr/bin/php8.3 -dmemory_limit=-1 /usr/local/bin/composer install --ignore-platform-reqs
 /usr/bin/php8.3 -dmemory_limit=-1 /usr/local/bin/composer require ricardomartins/pagbank-magento2 --ignore-platform-reqs --no-cache
+# vendor/ is rebuilt above, so Adobe isolated patches and the StyleSmuggler hotfix must be reapplied on every reset.
+echo "Applying Magento security patches from m2-hotfixes/"
+for patchFile in m2-hotfixes/*.patch; do
+	if [ -f "$patchFile" ]; then
+		echo "  $patchFile"
+		if ! patch -p1 --forward --batch < "$patchFile"; then
+			echo "Failed to apply $patchFile"
+			rm -f $deployLock
+			exit 1
+		fi
+	fi
+done
 #git submodule update --recursive
 /usr/bin/php8.3 bin/magento setup:upgrade
 bin/magento deploy:mode:set --skip-compilation production
