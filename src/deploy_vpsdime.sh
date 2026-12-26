@@ -2,36 +2,44 @@
 deployLock="/var/www/pagseguro-docker/src/var/.deploy.lock"
 magentoDir="/var/www/pagseguro-docker/src"
 
-# Remove deploy.lock if it's older than 1 day
-if [ -f $deployLock ]
-then
-	lockAge=$(($(date +%s) - $(stat -f%m "$deployLock" 2>/dev/null || stat -c %Y "$deployLock")))
-	if [ $lockAge -gt 86400 ]
-	then
-		echo "Deploy lock is older than 1 day. Removing stale lock file."
-		rm -f $deployLock
-	else
-		echo "Deploy is locked by another process."
-		exit 1
-	fi
-fi
-
-touch $deployLock
-
-echo "=========================================="
-echo "Deploy iniciado em: $(date '+%Y-%m-%d %H:%M:%S')"
-echo "=========================================="
-
-cd $magentoDir
-bin/magento maintenance:enable
-git fetch origin
-git checkout master
-git reset --hard origin/master
-# Reload this script after reset so composer/patch steps from the latest commit always run
-# (a long-lived bash process would otherwise keep an older on-disk deploy script in memory).
+# The post-reset re-exec must keep the lock created by the first invocation.
+# Checking the lock again would exit immediately and leave maintenance mode on.
 if [ "${DEPLOY_POST_RESET:-}" != 1 ]; then
+	# Remove deploy.lock if it's older than 1 day
+	if [ -f $deployLock ]
+	then
+		lockAge=$(($(date +%s) - $(stat -f%m "$deployLock" 2>/dev/null || stat -c %Y "$deployLock")))
+		if [ $lockAge -gt 86400 ]
+		then
+			echo "Deploy lock is older than 1 day. Removing stale lock file."
+			rm -f $deployLock
+		else
+			echo "Deploy is locked by another process."
+			exit 1
+		fi
+	fi
+
+	touch $deployLock
+
+	echo "=========================================="
+	echo "Deploy iniciado em: $(date '+%Y-%m-%d %H:%M:%S')"
+	echo "=========================================="
+
+	cd $magentoDir
+	bin/magento maintenance:enable
+	git fetch origin
+	git checkout master
+	git reset --hard origin/master
+	# Reload this script after reset so composer/patch steps from the latest commit always run
+	# (a long-lived bash process would otherwise keep an older on-disk deploy script in memory).
 	export DEPLOY_POST_RESET=1
 	exec /bin/bash "$0" "$@"
+fi
+
+cd $magentoDir
+# If the re-exec loaded a script that aborted on the lock, recover by continuing here.
+if [ ! -f "$deployLock" ]; then
+	touch "$deployLock"
 fi
 mysql -u pagbank_m2 -ppagbank_m2_pass -D pagbank_m2 < ../pagseguro_exemplo_m2.sql
 mysql -u pagbank_m2 -ppagbank_m2_pass -D pagbank_m2 -e  "UPDATE core_config_data set value='localhost' where path = 'catalog/search/opensearch_server_hostname';"
